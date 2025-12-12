@@ -67,7 +67,7 @@ public class ShapEAPIClient : MonoBehaviour
                 // 更新UI
                 if (uiManager != null)
                 {
-                    uiManager.UpdateStatus($"连接失败: {request.error}", false);
+                    uiManager.UpdateStatus($"connection fail: {request.error}", false);
                 }
             }
         }
@@ -150,7 +150,7 @@ public class ShapEAPIClient : MonoBehaviour
                     
                     if (uiManager != null)
                     {
-                        uiManager.UpdateStatus($"模型生成完成，保存到: {savePath}", true);
+                        uiManager.UpdateStatus($"Model Generated", true);
                     }
                 }
                 else

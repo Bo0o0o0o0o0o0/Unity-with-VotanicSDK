@@ -80,7 +80,7 @@ public class load : MonoBehaviour
         container.transform.localScale = Vector3.one * modelScale;
         
         // 添加旋转组件（需要单独定义）
-        container.AddComponent<SimpleSpin>().speed = 15f;
+        container.AddComponent<Spin>().speed = 15f;
         
         // 计算模型信息
         CalculateModelInfo(container);
@@ -94,7 +94,7 @@ public class load : MonoBehaviour
         leftCube.transform.position = new Vector3(-3, 1, 3);
         leftCube.transform.localScale = Vector3.one * 1.5f;
         leftCube.GetComponent<Renderer>().material.color = Color.green;
-        leftCube.AddComponent<SimpleSpin>().speed = 30f;
+        leftCube.AddComponent<Spin>().speed = 30f;
         
         // 右：参考球体
         GameObject rightSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -102,7 +102,7 @@ public class load : MonoBehaviour
         rightSphere.transform.position = new Vector3(3, 1, 3);
         rightSphere.transform.localScale = Vector3.one * 1.5f;
         rightSphere.GetComponent<Renderer>().material.color = Color.yellow;
-        rightSphere.AddComponent<SimpleSpin>().speed = -20f; // 反向旋转
+        rightSphere.AddComponent<Spin>().speed = -20f; // 反向旋转
         
         Debug.Log("✅ 参考物体创建完成");
     }
@@ -151,7 +151,7 @@ public class load : MonoBehaviour
 }
 
 // 旋转组件（需要和主脚本在同一个文件或在其他文件中定义）
-public class SimpleSpin : MonoBehaviour
+public class Spin : MonoBehaviour
 {
     public float speed = 30f;
     
