@@ -55,6 +55,7 @@
 			float4 vertex : SV_POSITION;
 			fixed4 color : COLOR;
 			half2 texcoord : TEXCOORD0;
+			float4 worldPosition : TEXCOORD1;  // 添加这行
 		};
 
 		#pragma vertex vert
@@ -82,6 +83,7 @@
 			o.vertex = UnityObjectToClipPos(v.vertex);
 			o.color = v.color * _Color;
 			o.texcoord = TRANSFORM_TEX(v.texcoord, _MainTex);
+			o.worldPosition = v.vertex;  // 添加这行，存储世界位置
 			return o;
 		}
 	ENDCG
@@ -106,7 +108,7 @@
 					clip(col.a - 0.01);
 
 					#ifdef UNITY_UI_CLIP_RECT
-						col.a *= UnityGet2DClipping(IN.worldPosition.xy, _ClipRect);
+						col.a *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);
 					#endif
 
 					#ifdef UNITY_UI_ALPHACLIP
@@ -139,7 +141,7 @@
 					clip(col.a - 0.01);
 
 					#ifdef UNITY_UI_CLIP_RECT
-						col.a *= UnityGet2DClipping(IN.worldPosition.xy, _ClipRect);
+						col.a *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);
 					#endif
 
 					#ifdef UNITY_UI_ALPHACLIP

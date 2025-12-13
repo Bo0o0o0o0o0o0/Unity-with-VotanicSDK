@@ -6,130 +6,64 @@ using System.Threading.Tasks;
 public class RemoteModelLoader : MonoBehaviour
 {
     [Header("Server Configuration")]
-    public string serverBaseUrl = "http://10.68.162.163:8000";  // 您的服务器地址
+    public string serverBaseUrl = "http://192.168.0.201:8000";
     
     [Header("Model Settings")]
     public Vector3 spawnPosition = new Vector3(0, 1, 3);
     public float modelScale = 1.0f;
     
+    [Header("UI References - Drag from Hierarchy")]
+    public UnityEngine.UI.InputField promptInputField;  // 文字输入框
+    public UnityEngine.UI.Button generateButton;        // 生成按钮
+    public UnityEngine.UI.Text statusText;              // 状态显示
+    
     private GltfImport gltfInstance;
     
-    // 从URL加载模型（供其他脚本调用）
-    public void LoadModelFromUrl(string modelUrl)
+    void Start()
     {
-        StartCoroutine(LoadModelCoroutine(modelUrl));
+        Debug.Log("RemoteModelLoader started");
+        
+        // 设置按钮点击事件
+        if (generateButton != null)
+        {
+            generateButton.onClick.AddListener(OnGenerateButtonClick);
+            Debug.Log("Generate button event attached");
+        }
+        else
+        {
+            Debug.LogWarning("Generate button not assigned in Inspector");
+        }
+        
+        // 初始状态
+        UpdateStatus("Ready - Enter prompt and click Generate", Color.white);
     }
     
-    // 通过模型ID加载（先获取URL再加载）
-    public void LoadModelById(string modelId)
+    // 按钮点击事件处理
+    void OnGenerateButtonClick()
     {
-        StartCoroutine(LoadModelByIdCoroutine(modelId));
+        if (promptInputField != null && !string.IsNullOrEmpty(promptInputField.text))
+        {
+            string prompt = promptInputField.text;
+            Debug.Log($"Generate button clicked with prompt: '{prompt}'");
+            GenerateNewModel(prompt);
+        }
+        else
+        {
+            UpdateStatus("Please enter a prompt first", Color.yellow);
+            Debug.LogWarning("No prompt entered");
+        }
     }
     
-    // 生成新模型
+    // 生成新模型（现在由UI按钮触发）
     public void GenerateNewModel(string prompt)
     {
         StartCoroutine(GenerateAndLoadCoroutine(prompt));
     }
     
-    IEnumerator LoadModelCoroutine(string modelUrl)
-    {
-        Debug.Log($"🌐 开始从URL加载模型: {modelUrl}");
-        
-        // 创建新的GLTFast实例
-        gltfInstance = new GltfImport();
-        
-        // 使用Task转换为Coroutine
-        Task<bool> loadTask = gltfInstance.Load(modelUrl);
-        
-        // 等待加载完成
-        while (!loadTask.IsCompleted)
-        {
-            yield return null;
-        }
-        
-        if (!loadTask.Result)
-        {
-            Debug.LogError($"❌ 模型加载失败: {modelUrl}");
-            yield break;
-        }
-        
-        Debug.Log("✅ 模型下载成功，开始实例化...");
-        
-        // 创建容器
-        GameObject container = new GameObject($"RemoteModel_{System.DateTime.Now:HHmmss}");
-        container.transform.position = spawnPosition;
-        
-        // 实例化到场景
-        Task<bool> instantiateTask = gltfInstance.InstantiateMainSceneAsync(container.transform);
-        while (!instantiateTask.IsCompleted)
-        {
-            yield return null;
-        }
-        
-        if (instantiateTask.Result)
-        {
-            Debug.Log("🎉 远程模型实例化成功！");
-            container.transform.localScale = Vector3.one * modelScale;
-            
-            // 添加旋转以便查看
-            var spinner = container.AddComponent<SimpleSpin>();
-            spinner.speed = 15f;
-            
-            // 添加碰撞体以便交互
-            container.AddComponent<BoxCollider>();
-        }
-        else
-        {
-            Debug.LogError("❌ 模型实例化失败");
-            Destroy(container);
-        }
-    }
-    
-    IEnumerator LoadModelByIdCoroutine(string modelId)
-    {
-        // 第一步：从服务器获取模型信息
-        string infoUrl = $"{serverBaseUrl}/models";
-        Debug.Log($"🔍 查询模型列表: {infoUrl}");
-        
-        using (var webRequest = UnityEngine.Networking.UnityWebRequest.Get(infoUrl))
-        {
-            yield return webRequest.SendWebRequest();
-            
-            if (webRequest.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
-            {
-                Debug.LogError($"❌ 获取模型列表失败: {webRequest.error}");
-                yield break;
-            }
-            
-            // 解析JSON响应
-            var modelList = JsonUtility.FromJson<ModelListResponse>(webRequest.downloadHandler.text);
-            
-            // 查找指定ID的模型
-            string targetUrl = null;
-            foreach (var model in modelList.models)
-            {
-                if (model.id == modelId)
-                {
-                    targetUrl = model.url;
-                    break;
-                }
-            }
-            
-            if (string.IsNullOrEmpty(targetUrl))
-            {
-                Debug.LogError($"❌ 未找到ID为 {modelId} 的模型");
-                yield break;
-            }
-            
-            // 第二步：加载模型
-            yield return StartCoroutine(LoadModelCoroutine(targetUrl));
-        }
-    }
-    
     IEnumerator GenerateAndLoadCoroutine(string prompt)
     {
-        Debug.Log($"🎨 开始生成模型: '{prompt}'");
+        UpdateStatus($"Generating: '{prompt}'...", Color.yellow);
+        Debug.Log($"Starting generation: '{prompt}'");
         
         // 准备请求数据
         var requestData = new GenerationRequest
@@ -143,44 +77,146 @@ public class RemoteModelLoader : MonoBehaviour
         string jsonData = JsonUtility.ToJson(requestData);
         string generateUrl = $"{serverBaseUrl}/generate";
         
+        Debug.Log($"Sending request to: {generateUrl}");
+        Debug.Log($"Request data: {jsonData}");
+        
         // 发送生成请求
         using (var webRequest = new UnityEngine.Networking.UnityWebRequest(generateUrl, "POST"))
         {
-            byte[] jsonToSend = new System.Text.UTF8Encoding().GetBytes(jsonData);
+            byte[] jsonToSend = System.Text.Encoding.UTF8.GetBytes(jsonData);
             webRequest.uploadHandler = new UnityEngine.Networking.UploadHandlerRaw(jsonToSend);
             webRequest.downloadHandler = new UnityEngine.Networking.DownloadHandlerBuffer();
             webRequest.SetRequestHeader("Content-Type", "application/json");
             
-            // 设置较长超时（生成需要时间）
             webRequest.timeout = 180;
             
+            UpdateStatus("Waiting for AI generation...", Color.yellow);
             yield return webRequest.SendWebRequest();
             
             if (webRequest.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
             {
-                Debug.LogError($"❌ 生成请求失败: {webRequest.error}");
+                UpdateStatus($"Generation failed: {webRequest.error}", Color.red);
+                Debug.LogError($"Request failed: {webRequest.error}");
                 if (!string.IsNullOrEmpty(webRequest.downloadHandler.text))
                 {
-                    Debug.LogError($"响应: {webRequest.downloadHandler.text}");
+                    Debug.LogError($"Response: {webRequest.downloadHandler.text}");
                 }
                 yield break;
             }
             
             // 解析响应
-            var response = JsonUtility.FromJson<GenerationResponse>(webRequest.downloadHandler.text);
-            Debug.Log($"✅ 生成成功！模型ID: {response.model_id}");
-            Debug.Log($"下载URL: {response.download_url}");
+            string responseText = webRequest.downloadHandler.text;
+            Debug.Log($"Generation successful! Response: {responseText}");
             
-            // 等待几秒让文件完全就绪（可选）
-            yield return new WaitForSeconds(2f);
+            GenerationResponse response = null;
+            bool parseSuccess = false;
             
-            // 加载刚生成的模型
-            yield return StartCoroutine(LoadModelCoroutine(response.download_url));
+            try
+            {
+                response = JsonUtility.FromJson<GenerationResponse>(responseText);
+                parseSuccess = response != null;
+            }
+            catch (System.Exception e)
+            {
+                UpdateStatus($"Parse error: {e.Message}", Color.red);
+                Debug.LogError($"JSON parse error: {e.Message}");
+                parseSuccess = false;
+            }
+            
+            if (!parseSuccess || response == null)
+            {
+                UpdateStatus("Failed to parse response", Color.red);
+                yield break;
+            }
+            
+            UpdateStatus($"Model generated! Loading...", Color.green);
+            Debug.Log($"Model info - ID: {response.model_id}, URL: {response.download_url}");
+            
+            // 等待文件就绪
+            yield return new WaitForSeconds(1f);
+            
+            // 加载模型
+            yield return LoadModelFromUrl(response.download_url);
+            
+            UpdateStatus($"Success! Model loaded: {prompt}", Color.green);
         }
+    }
+    
+    IEnumerator LoadModelFromUrl(string modelUrl)
+    {
+        UpdateStatus("Downloading model...", Color.yellow);
+        Debug.Log($"Loading model from URL: {modelUrl}");
+        
+        gltfInstance = new GltfImport();
+        
+        Task<bool> loadTask = gltfInstance.Load(modelUrl);
+        
+        while (!loadTask.IsCompleted)
+        {
+            yield return null;
+        }
+        
+        if (!loadTask.Result)
+        {
+            UpdateStatus("Model download failed", Color.red);
+            Debug.LogError($"Failed to load model from URL: {modelUrl}");
+            yield break;
+        }
+        
+        UpdateStatus("Instantiating model in scene...", Color.yellow);
+        
+        // 创建容器
+        GameObject container = new GameObject($"Model_{System.DateTime.Now:HHmmss}");
+        container.transform.position = spawnPosition;
+        
+        Task<bool> instantiateTask = gltfInstance.InstantiateMainSceneAsync(container.transform);
+        while (!instantiateTask.IsCompleted)
+        {
+            yield return null;
+        }
+        
+        if (instantiateTask.Result)
+        {
+            UpdateStatus("Model instantiated successfully!", Color.green);
+            container.transform.localScale = Vector3.one * modelScale;
+            
+            // 添加旋转以便查看
+            container.AddComponent<SimpleSpin>().speed = 15f;
+            
+            // 添加碰撞体以便交互
+            container.AddComponent<BoxCollider>();
+            
+            Debug.Log($"Model successfully loaded and instantiated: {container.name}");
+        }
+        else
+        {
+            UpdateStatus("Model instantiation failed", Color.red);
+            Debug.LogError("Failed to instantiate model");
+            Destroy(container);
+        }
+    }
+    
+    // 更新UI状态
+    void UpdateStatus(string message, Color color)
+    {
+        if (statusText != null)
+        {
+            statusText.text = message;
+            statusText.color = color;
+        }
+        
+        Debug.Log($"Status: {message}");
+    }
+    
+    // 简单旋转组件
+    public class SimpleSpin : MonoBehaviour
+    {
+        public float speed = 15f;
+        void Update() { transform.Rotate(0, speed * Time.deltaTime, 0); }
     }
 }
 
-// 数据模型类
+// 数据模型类保持不变
 [System.Serializable]
 public class GenerationRequest
 {
@@ -200,22 +236,4 @@ public class GenerationResponse
     public int faces;
     public float file_size_kb;
     public float generation_time;
-}
-
-[System.Serializable]
-public class ModelListResponse
-{
-    public int count;
-    public ModelInfo[] models;
-}
-
-[System.Serializable]
-public class ModelInfo
-{
-    public string id;
-    public string filename;
-    public string prompt;
-    public string url;
-    public float size_kb;
-    public float created;
 }
